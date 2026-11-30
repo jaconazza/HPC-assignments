@@ -27,7 +27,7 @@ else
 fi
 
 CUDA_HOME="${CUDA_HOME:-/usr/local/cuda}"
-NVPROF="sudo ${CUDA_HOME}/bin/nvprof"
+NVPROF="${CUDA_HOME}/bin/nvprof"
 
 OUT_CSV="results_$(basename "${EXERCISE%.cu}").csv"
 
@@ -85,7 +85,7 @@ run_nvprof() {
     NV_WALL=$(elapsed "$start" "$end")
     NV_TIME=$(polybench_time "$NV_STDOUT")
     NV_KERNELS=$(parse_nvprof "$log")
-    sudo rm -f "$log"
+    rm -f "$log"
 }
 
 main() {
