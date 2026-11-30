@@ -5,7 +5,9 @@
 #include <cuda_runtime.h>
 
 /* Include polybench common header. */
+extern "C" {
 #include <polybench.h>
+}
 
 /* Include benchmark-specific header. */
 /* Default data type is double, default size is 1024. */

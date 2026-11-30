@@ -29,11 +29,17 @@ all : exe
 
 exe : $(EXE)
 
-$(EXE) : $(SRC)
-	$(NVCC) $(CFLAGS) $(INCPATHS) -x cu $^ -o $@ $(LDFLAGS)
+# polybench.c is plain C: compile it with gcc, not nvcc (C++)
+POLY_OBJ = polybench.o
+
+$(POLY_OBJ) : $(UTIL_DIR)/polybench.c
+	gcc -O2 $(INCPATHS) $(EXT_CFLAGS) -c $< -o $@
+
+$(EXE) : $(EXERCISE) $(POLY_OBJ)
+	$(NVCC) $(CFLAGS) $(INCPATHS) $^ -o $@ $(LDFLAGS)
 
 clean :
-	-rm -vf $(EXE) *~
+	-rm -vf $(EXE) $(POLY_OBJ) *~
 
 veryclean : clean
 	-rm -vf $(DEPS)
