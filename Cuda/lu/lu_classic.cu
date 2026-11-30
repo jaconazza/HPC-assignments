@@ -1,0 +1,133 @@
+#include <stdio.h>
+#include <unistd.h>
+#include <string.h>
+#include <math.h>
+#include <cuda_runtime.h>
+
+/* Include polybench common header. */
+#include <polybench.h>
+
+/* Include benchmark-specific header. */
+/* Default data type is double, default size is 1024. */
+#include "lu.h"
+#define BLOCK_WARP 32
+#define CEIL_DIV(a, b) (((a) + (b) - 1) / (b))
+
+/* Array initialization. */
+static void init_array(int n,
+                       DATA_TYPE POLYBENCH_2D(A, N, N, n, n))
+{
+    int i, j;
+
+    for (i = 0; i < n; i++)
+        for (j = 0; j < n; j++)
+            A[i][j] = ((DATA_TYPE)(i + 1) * (j + 1)) / n;
+}
+
+/* DCE code. Must scan the entire live-out data.
+   Can be used also to check the correctness of the output. */
+static void print_array(int n,
+                        DATA_TYPE POLYBENCH_2D(A, N, N, n, n))
+
+{
+    int i, j;
+
+    for (i = 0; i < n; i++)
+        for (j = 0; j < n; j++)
+        {
+            fprintf(stderr, DATA_PRINTF_MODIFIER, A[i][j]);
+            if ((i * n + j) % 20 == 0)
+                fprintf(stderr, "\n");
+        }
+    fprintf(stderr, "\n");
+}
+
+// idea -> give to the kernel the transpose matrix to compute multipliers in
+// a single row, maximizing bandwith (no stride access)
+__global__ void kernel_multipliers(DATA_TYPE POLYBENCH_2D(A, N, N, n, n), int pivot, int n)
+{
+    int id = threadIdx.x + blockDim.x * blockIdx.x;
+    // the block covers only the section of the row that is computed
+    // so, the first thread (id = 0) should be mapped directly on the pivot
+    // use pivot id as offset to center the block on the correct row section
+    int matrix_id = id + pivot + 1;
+    if (matrix_id < n)
+        A[matrix_id][pivot] = A[matrix_id][pivot] / A[pivot][pivot];
+}
+
+// transponing the matrix we can optimize also the access in the update, making them coalhessence
+/**
+ * Origianl method:
+ *  Iterate by row under the pivot:
+ *    iterate by column as k:
+ *        update element[row][k] using element[pivot][k]
+ */
+__global__ void kernel_update(DATA_TYPE POLYBENCH_2D(A, N, N, n, n), int pivot, int n)
+{
+    int col = threadIdx.x + blockDim.x * blockIdx.x + pivot + 1;
+    int row = threadIdx.y + blockDim.y * blockIdx.y + pivot + 1;
+    if (col < n && row < n)
+    {
+        A[row][col] = A[row][col] - A[row][pivot] * A[pivot][col];
+    }
+}
+
+/* Main computational kernel. The whole function will be timed,
+   including the call and return. */
+static void kernel_lu(int n,
+                      DATA_TYPE POLYBENCH_2D(A, N, N, n, n))
+{
+    int i, j, k;
+
+    for (k = 0; k < _PB_N; k++)
+    {
+        int dim = n - k;
+        kernel_multipliers<<<CEIL_DIV(n, BLOCK_WARP), BLOCK_WARP>>>(A, k, n);
+
+        dim3 blockSizeUpdate(BLOCK_WARP, 8);
+        dim3 gridSizeUpdate(CEIL_DIV(dim, blockSizeUpdate.x), CEIL_DIV(dim, blockSizeUpdate.y));
+
+        kernel_update<<<gridSizeUpdate, blockSizeUpdate>>>(A, k, n);
+    }
+
+    cudaDeviceSynchronize();
+}
+
+int main(int argc, char **argv)
+{
+    /* Retrieve problem size. */
+    int n = N;
+
+    /* Variable declaration/allocation. */
+    // use malloc to create the matrix
+    // POLYBENCH_2D_ARRAY_DECL(A, DATA_TYPE, N, N, n, n);
+
+    DATA_TYPE(*A)
+    [N][N];
+
+    // allocate using malloc managed in the UVM
+    cudaMallocManaged(&A, sizeof(DATA_TYPE) * N * N);
+
+    /* Initialize array(s). */
+    init_array(n, POLYBENCH_ARRAY(A));
+
+    /* Start timer. */
+    polybench_start_instruments;
+
+    /* Run kernel. */
+    kernel_lu(n, POLYBENCH_ARRAY(A));
+
+    /* Stop and print timer. */
+    polybench_stop_instruments;
+    polybench_print_instruments;
+
+    /* Prevent dead-code elimination. All live-out data must be printed
+       by the function call in argument. */
+    polybench_prevent_dce(print_array(n, POLYBENCH_ARRAY(A)));
+
+    /* Be clean. */
+    // POLYBENCH_FREE_ARRAY(A);
+    cudaFree(A);
+
+    return 0;
+}
