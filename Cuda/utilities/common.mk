@@ -1,3 +1,7 @@
+ifndef CUDA_HOME
+CUDA_HOME:=/usr/local/cuda
+endif
+
 INCPATHS = -I$(UTIL_DIR)
 
 BENCHMARK = $(shell basename `pwd`)
@@ -11,7 +15,7 @@ SRC += $(UTIL_DIR)/polybench.c
 DEPS        := Makefile.dep
 DEP_FLAG    := -MM
 
-NVCC=nvcc
+NVCC=$(CUDA_HOME)/bin/nvcc
 LD=ld
 OBJDUMP=objdump
 
