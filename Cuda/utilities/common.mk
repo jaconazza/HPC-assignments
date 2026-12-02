@@ -47,6 +47,11 @@ veryclean : clean
 run: $(EXE)
 	./$(EXE)
 
+NVPROF_FLAGS ?=
+
+profile: $(EXE)
+	sudo $(CUDA_HOME)/bin/nvprof $(NVPROF_FLAGS) ./$(EXE)
+
 $(DEPS): $(SRC) $(HEADERS)
 	$(NVCC) $(INCPATHS) -I. -x cu $(DEP_FLAG) $(SRC) > $(DEPS)
 

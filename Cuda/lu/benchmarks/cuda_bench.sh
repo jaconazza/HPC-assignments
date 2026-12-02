@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 
-# use: ./nvprof_benchmark.sh <file.cu> [N1 N2 ...]
-# e.g.: ./nvprof_benchmark.sh lu_shared.cu
-#          ./nvprof_benchmark.sh lu_classic.cu 256 512 1024
+# use (da Cuda/lu): ./benchmarks/cuda_bench.sh <file.cu> [N1 N2 ...]
+# e.g.: ./benchmarks/cuda_bench.sh lu_shared.cu
+#       ./benchmarks/cuda_bench.sh lu_classic.cu 256 512 1024
 
 if [ $# -lt 1 ]; then
     echo "Uso: $0 <file.cu> [N1 N2 ...]" >&2
@@ -17,17 +17,14 @@ if [ ! -f "$EXERCISE" ]; then
     exit 1
 fi
 
-EXE="./lu_acc"
 EXTRA_FLAGS="-DPOLYBENCH_TIME"
+BUILD_FLAGS=""
 
 if [ $# -gt 0 ]; then
     SIZES=("$@")
 else
     SIZES=(32 128 512 1024 2000 4000)
 fi
-
-CUDA_HOME="${CUDA_HOME:-/usr/local/cuda}"
-NVPROF="${CUDA_HOME}/bin/nvprof"
 
 OUT_CSV="results_$(basename "${EXERCISE%.cu}").csv"
 
@@ -48,9 +45,9 @@ elapsed() {
 
 build() {
     local n="$1"
-    local flags="-DN=${n} ${EXTRA_FLAGS}"
+    BUILD_FLAGS="-DN=${n} ${EXTRA_FLAGS}"
     local out
-    if ! out=$(make "EXERCISE=${EXERCISE}" "EXT_CFLAGS=${flags}" clean all profile 2>&1); then
+    if ! out=$(make "EXERCISE=${EXERCISE}" "EXT_CFLAGS=${BUILD_FLAGS}" clean all 2>&1); then
         echo "$out"
         echo "build failed" >&2
         exit 1
@@ -61,8 +58,7 @@ polybench_time() {
     grep -oE '[0-9]+\.[0-9]+' <<< "$1" | tail -n 1
 }
 
-# for each kernel functions:
-# kernel,calls,total_ms,avg_ms,min_ms,max_ms
+
 parse_nvprof() {
     python3 - "$1" <<'EOF'
 import csv, sys
@@ -79,7 +75,9 @@ run_nvprof() {
     local log start end
     log=$(mktemp)
     start=$(date +%s.%N)
-    NV_STDOUT=$($NVPROF --csv --normalized-time-unit ms --log-file "$log" "$EXE" 2>/dev/null)
+    
+    NV_STDOUT=$(make -s "EXERCISE=${EXERCISE}" "EXT_CFLAGS=${BUILD_FLAGS}" \
+        "NVPROF_FLAGS=--csv --normalized-time-unit ms --log-file ${log}" profile 2>/dev/null)
     NV_RC=$?
     end=$(date +%s.%N)
     NV_WALL=$(elapsed "$start" "$end")
@@ -89,6 +87,9 @@ run_nvprof() {
 }
 
 main() {
+   
+    sudo -v || exit 1
+
     echo "$HEADER" > "$OUT_CSV"
     echo "[file] ${EXERCISE} -> ${OUT_CSV}"
 
