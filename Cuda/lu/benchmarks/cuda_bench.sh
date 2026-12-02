@@ -50,7 +50,7 @@ build() {
     local n="$1"
     local flags="-DN=${n} ${EXTRA_FLAGS}"
     local out
-    if ! out=$(make "EXERCISE=${EXERCISE}" "EXT_CFLAGS=${flags}" clean all 2>&1); then
+    if ! out=$(make "EXERCISE=${EXERCISE}" "EXT_CFLAGS=${flags}" clean all profile 2>&1); then
         echo "$out"
         echo "build failed" >&2
         exit 1
