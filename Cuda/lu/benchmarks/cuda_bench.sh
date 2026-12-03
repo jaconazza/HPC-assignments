@@ -51,11 +51,9 @@ for r in csv.reader(open(sys.argv[1])):
 EOF
 }
 
-# make profile usa sudo: password una volta, poi la tengo attiva
+# make profile usa sudo: chiedo la password all'inizio
 sudo -v || exit 1
-while sleep 60; do sudo -n true; done 2>/dev/null &
-KEEPALIVE=$!
-trap 'kill $KEEPALIVE; rm -f "$LOG"' EXIT
+trap 'rm -f "$LOG"' EXIT
 
 echo "n,source,kernel,name,value" > "$OUT"
 echo "[file] ${EXERCISE} -> ${OUT}"
