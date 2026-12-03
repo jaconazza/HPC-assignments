@@ -5,7 +5,8 @@
 #include <cuda_runtime.h>
 
 /* Include polybench common header. */
-extern "C" {
+extern "C"
+{
 #include <polybench.h>
 }
 
@@ -17,14 +18,16 @@ extern "C" {
 #define CEIL_DIV(a, b) (((a) + (b) - 1) / (b))
 
 /* Array initialization. */
-static void init_array(int n,
-                       DATA_TYPE POLYBENCH_2D(A, N, N, n, n))
+static void init_array(int n, DATA_TYPE POLYBENCH_2D(A, N, N, n, n))
 {
     int i, j;
 
     for (i = 0; i < n; i++)
         for (j = 0; j < n; j++)
-            A[i][j] = ((DATA_TYPE)(i + 1) * (j + 1)) / n;
+            A[i][j] = (DATA_TYPE)((i + 2 * j) % 16) / 16; // values in [0,1)
+
+    for (i = 0; i < n; i++)
+        A[i][i] = (DATA_TYPE)n; // diagonal dominant
 }
 
 /* DCE code. Must scan the entire live-out data.
@@ -137,6 +140,35 @@ static void kernel_lu(int n,
     cudaDeviceSynchronize();
 }
 
+static int8_t verifyResult(int n, DATA_TYPE POLYBENCH_2D(A, N, N, n, n),
+                           DATA_TYPE POLYBENCH_2D(Aref, N, N, n, n))
+{
+    double maxErr = 0.0;
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++)
+        {
+            double e = fabs((double)A[i][j] - (double)Aref[i][j]);
+            if (e > maxErr)
+                maxErr = e;
+        }
+    fprintf(stderr, "Max error: %g\n", maxErr);
+    return maxErr < 1e-9 ? 1 : -1;
+}
+
+static void kernel_lu_cpu(int n, DATA_TYPE POLYBENCH_2D(A, N, N, n, n))
+{
+    int i, j, k;
+
+    for (k = 0; k < _PB_N; k++)
+    {
+        for (j = k + 1; j < _PB_N; j++)
+            A[j][k] = A[j][k] / A[k][k];
+        for (i = k + 1; i < _PB_N; i++)
+            for (j = k + 1; j < _PB_N; j++)
+                A[i][j] = A[i][j] - A[i][k] * A[k][j];
+    }
+}
+
 int main(int argc, char **argv)
 {
     /* Retrieve problem size. */
@@ -149,11 +181,16 @@ int main(int argc, char **argv)
     DATA_TYPE(*A)
     [N][N];
 
+    DATA_TYPE(*B)
+    [N][N];
+
     // allocate using malloc managed in the UVM
     cudaMallocManaged(&A, sizeof(DATA_TYPE) * N * N);
+    cudaMallocManaged(&B, sizeof(DATA_TYPE) * N * N);
 
     /* Initialize array(s). */
     init_array(n, POLYBENCH_ARRAY(A));
+    init_array(n, POLYBENCH_ARRAY(B));
 
     /* Start timer. */
     polybench_start_instruments;
@@ -164,6 +201,12 @@ int main(int argc, char **argv)
     /* Stop and print timer. */
     polybench_stop_instruments;
     polybench_print_instruments;
+
+#ifdef VERIFY
+    kernel_lu_cpu(n, POLYBENCH_ARRAY(B));
+    int8_t checkEqual = verifyResult(n, POLYBENCH_ARRAY(A), POLYBENCH_ARRAY(B));
+    fprintf(stderr, "Check Result equality: %d\n", checkEqual);
+#endif
 
     /* Prevent dead-code elimination. All live-out data must be printed
        by the function call in argument. */

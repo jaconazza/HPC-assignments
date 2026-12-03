@@ -86,6 +86,15 @@ run_nvprof() {
     rm -f "$log"
 }
 
+# run separata: con le metriche nvprof riesegue i kernel e falsa i tempi
+METRICS="stall_sync,stall_memory_dependency,inst_executed,dram_read_transactions"
+
+run_metrics() {
+    make -s "EXERCISE=${EXERCISE}" "EXT_CFLAGS=${BUILD_FLAGS}" \
+        "NVPROF_FLAGS=--csv --kernels kernel_update --metrics ${METRICS} --log-file metrics_$(basename "${EXERCISE%.cu}")_N$1.csv" \
+        profile >/dev/null 2>&1
+}
+
 main() {
    
     sudo -v || exit 1
@@ -110,6 +119,9 @@ main() {
                 write_row "$NV_TIME" nvprof "$n" "$rep" "$NV_WALL" "$line" "$NV_RC"
             done <<< "$NV_KERNELS"
         done
+
+        echo "  [metrics]"
+        run_metrics "$n"
     done
 }
 
