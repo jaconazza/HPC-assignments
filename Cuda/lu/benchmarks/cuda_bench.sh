@@ -1,128 +1,78 @@
 #!/usr/bin/env bash
 
-# use (da Cuda/lu): ./benchmarks/cuda_bench.sh <file.cu> [N1 N2 ...]
+# uso (da Cuda/lu): ./benchmarks/cuda_bench.sh <file.cu> [N1 N2 ...]
 # e.g.: ./benchmarks/cuda_bench.sh lu_shared.cu
 #       ./benchmarks/cuda_bench.sh lu_classic.cu 256 512 1024
+#
+# output: results_<file>.csv con colonne n,source,kernel,name,value
+#   polybench -> exec_s: tempo polybench, run SENZA profiler
+#   nvprof    -> total_ms, calls, avg_ms per ogni kernel
+#   metrics   -> stalli (in % sul totale degli stalli), branch, dram:
+#                misurati sul primo lancio di kernel_update
 
-if [ $# -lt 1 ]; then
+if [ $# -lt 1 ] || [ ! -f "$1" ]; then
     echo "Uso: $0 <file.cu> [N1 N2 ...]" >&2
     exit 1
 fi
 
 EXERCISE="$1"
 shift
+if [ $# -gt 0 ]; then SIZES=("$@"); else SIZES=(32 128 512 1024 2000 4000); fi
 
-if [ ! -f "$EXERCISE" ]; then
-    echo "File non trovato: $EXERCISE" >&2
-    exit 1
-fi
+OUT="results_$(basename "${EXERCISE%.cu}").csv"
+LOG=".nvprof_log.csv"
 
-EXTRA_FLAGS="-DPOLYBENCH_TIME"
-BUILD_FLAGS=""
+# stalli: nvprof li fornisce solo come % (non esiste un contatore assoluto)
+METRICS="stall_sync,stall_memory_dependency,stall_exec_dependency,stall_memory_throttle,dram_read_transactions"
+# branch divergence come conteggi assoluti (eventi), non come branch_efficiency %
+EVENTS="branch,divergent_branch"
 
-if [ $# -gt 0 ]; then
-    SIZES=("$@")
-else
-    SIZES=(32 128 512 1024 2000 4000)
-fi
-
-OUT_CSV="results_$(basename "${EXERCISE%.cu}").csv"
-
-HEADER="exec_time_s,tool,n,rep,wall_seconds,kernel,calls,total_ms,avg_ms,min_ms,max_ms,exit_status"
-
-reps_for() {
-    if [ "$1" -ge 2000 ]; then echo 3; else echo 5; fi
+# make con la N corrente
+mk() {
+    make -s "EXERCISE=${EXERCISE}" "EXT_CFLAGS=-DN=${n} -DPOLYBENCH_TIME" "$@"
 }
 
-write_row() {
-    local IFS=,
-    echo "$*" >> "$OUT_CSV"
-}
-
-elapsed() {
-    awk -v s="$1" -v e="$2" 'BEGIN { printf "%.3f", e - s }'
-}
-
-build() {
-    local n="$1"
-    BUILD_FLAGS="-DN=${n} ${EXTRA_FLAGS}"
-    local out
-    if ! out=$(make "EXERCISE=${EXERCISE}" "EXT_CFLAGS=${BUILD_FLAGS}" clean all 2>&1); then
-        echo "$out"
-        echo "build failed" >&2
-        exit 1
-    fi
-}
-
-polybench_time() {
-    grep -oE '[0-9]+\.[0-9]+' <<< "$1" | tail -n 1
-}
-
-
-parse_nvprof() {
-    python3 - "$1" <<'EOF'
+# esegue `make profile` con i flag nvprof dati e stampa righe "kernel,name,value"
+prof() {
+    rm -f "$LOG"
+    mk profile "NVPROF_FLAGS=--csv --log-file ${LOG} $1" >/dev/null 2>&1
+    python3 - "$LOG" <<'EOF'
 import csv, sys
-with open(sys.argv[1]) as f:
-    for r in csv.reader(f):
-        if len(r) < 8 or r[0] != "GPU activities":
-            continue
-        name = r[7].split("(")[0].strip()
-        print(",".join([name, r[3], r[2], r[4], r[5], r[6]]))
+for r in csv.reader(open(sys.argv[1])):
+    if len(r) != 8:
+        continue
+    if r[0] == "GPU activities":              # tempi per kernel
+        k = r[7].split("(")[0]
+        print(f"{k},total_ms,{r[2]}\n{k},calls,{r[3]}\n{k},avg_ms,{r[4]}")
+    elif r[2].isdigit() and r[0] != "API calls":
+        # metriche: Device,Kernel,Invocations,Metric,Descr,Min,Max,Avg
+        # eventi:   Device,Kernel,Invocations,Event,Min,Max,Avg,Total
+        print(f"{r[1].split('(')[0]},{r[3]},{r[7].rstrip('%')}")
 EOF
 }
 
-run_nvprof() {
-    local log start end
-    log=$(mktemp)
-    start=$(date +%s.%N)
-    
-    NV_STDOUT=$(make -s "EXERCISE=${EXERCISE}" "EXT_CFLAGS=${BUILD_FLAGS}" \
-        "NVPROF_FLAGS=--csv --normalized-time-unit ms --log-file ${log}" profile 2>/dev/null)
-    NV_RC=$?
-    end=$(date +%s.%N)
-    NV_WALL=$(elapsed "$start" "$end")
-    NV_TIME=$(polybench_time "$NV_STDOUT")
-    NV_KERNELS=$(parse_nvprof "$log")
-    rm -f "$log"
-}
+# make profile usa sudo: password una volta, poi la tengo attiva
+sudo -v || exit 1
+while sleep 60; do sudo -n true; done 2>/dev/null &
+KEEPALIVE=$!
+trap 'kill $KEEPALIVE; rm -f "$LOG"' EXIT
 
-# run separata: con le metriche nvprof riesegue i kernel e falsa i tempi
-METRICS="stall_sync,stall_memory_dependency,inst_executed,dram_read_transactions"
+echo "n,source,kernel,name,value" > "$OUT"
+echo "[file] ${EXERCISE} -> ${OUT}"
 
-run_metrics() {
-    make -s "EXERCISE=${EXERCISE}" "EXT_CFLAGS=${BUILD_FLAGS}" \
-        "NVPROF_FLAGS=--csv --kernels kernel_update --metrics ${METRICS} --log-file metrics_$(basename "${EXERCISE%.cu}")_N$1.csv" \
-        profile >/dev/null 2>&1
-}
+for n in "${SIZES[@]}"; do
+    echo "[N=${n}] build"
+    mk clean all >/dev/null || { echo "build fallita" >&2; exit 1; }
 
-main() {
-   
-    sudo -v || exit 1
+    echo "[N=${n}] run"
+    t=$(mk run 2>/dev/null | grep -oE '[0-9]+\.[0-9]+' | tail -n 1)
+    echo "${n},polybench,,exec_s,${t}" >> "$OUT"
 
-    echo "$HEADER" > "$OUT_CSV"
-    echo "[file] ${EXERCISE} -> ${OUT_CSV}"
+    echo "[N=${n}] nvprof"
+    prof "--normalized-time-unit ms" | sed "s/^/${n},nvprof,/" >> "$OUT"
 
-    local n rep reps line
-    for n in "${SIZES[@]}"; do
-        echo "[build] N=${n}"
-        build "$n"
-
-        reps=$(reps_for "$n")
-        for ((rep = 1; rep <= reps; rep++)); do
-            echo "  [nvprof] rep ${rep}/${reps}"
-            run_nvprof
-            if [ -z "$NV_KERNELS" ]; then
-                write_row "$NV_TIME" nvprof "$n" "$rep" "$NV_WALL" "" "" "" "" "" "" "$NV_RC"
-                continue
-            fi
-            while IFS= read -r line; do
-                write_row "$NV_TIME" nvprof "$n" "$rep" "$NV_WALL" "$line" "$NV_RC"
-            done <<< "$NV_KERNELS"
-        done
-
-        echo "  [metrics]"
-        run_metrics "$n"
-    done
-}
-
-main "$@"
+    # solo il primo lancio di kernel_update: profilarli tutti fa durare il replay ore
+    echo "[N=${n}] metrics"
+    prof "--kernels ::kernel_update:1 --metrics ${METRICS} --events ${EVENTS}" \
+        | sed "s/^/${n},metrics,/" >> "$OUT"
+done
