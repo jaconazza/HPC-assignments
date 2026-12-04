@@ -23,7 +23,7 @@ OUT="results_$(basename "${EXERCISE%.cu}").csv"
 LOG=".nvprof_log.csv"
 
 # stalli: nvprof li fornisce solo come % (non esiste un contatore assoluto)
-METRICS="stall_sync,stall_memory_dependency,stall_exec_dependency,stall_memory_throttle,dram_read_transactions"
+METRICS="stall_sync,stall_memory_dependency,stall_exec_dependency,dram_read_transactions,shared_efficiency,shared_load_transactions_per_request"
 # branch divergence come conteggi assoluti (eventi), non come branch_efficiency %
 EVENTS="branch,divergent_branch"
 
