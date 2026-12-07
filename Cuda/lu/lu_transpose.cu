@@ -167,16 +167,11 @@ int main(int argc, char **argv)
   DATA_TYPE(*A)
   [N][N];
 
-  DATA_TYPE(*B)
-  [N][N];
-
   // allocate using malloc managed in the UVM
   cudaMallocManaged(&A, sizeof(DATA_TYPE) * N * N);
-  cudaMallocManaged(&B, sizeof(DATA_TYPE) * N * N);
 
   /* Initialize array(s). */
   init_array(n, POLYBENCH_ARRAY(A));
-  init_array(n, POLYBENCH_ARRAY(B));
 
   /* Start timer. */
   polybench_start_instruments;
@@ -189,9 +184,15 @@ int main(int argc, char **argv)
   polybench_print_instruments;
 
 #ifdef VERIFY
+  DATA_TYPE(*B)
+  [N][N];
+  cudaMallocManaged(&B, sizeof(DATA_TYPE) * N * N);
   kernel_lu_cpu(n, POLYBENCH_ARRAY(B));
+  init_array(n, POLYBENCH_ARRAY(B));
+
   int8_t checkEqual = verifyResult(n, POLYBENCH_ARRAY(A), POLYBENCH_ARRAY(B));
   fprintf(stderr, "Check Result equality: %d\n", checkEqual);
+  cudaFree(B);
 #endif
 
   /* Prevent dead-code elimination. All live-out data must be printed
