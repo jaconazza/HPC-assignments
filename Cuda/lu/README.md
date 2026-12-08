@@ -1,6 +1,6 @@
-# OpenMP LU decomposition in CUDA
+# LU decomposition in CUDA
 
-This folder contains the implementation, analysis and results of the optimization of the **LU decomposition using `OpenMP`**.
+This folder contains the implementation, analysis and results of the optimization of the **LU decomposition using `CUDA`**.
 
 ## Contents
 
@@ -16,5 +16,7 @@ This folder contains the implementation, analysis and results of the optimizatio
 To build the project, use the following command:
 
 ```bash
-make EXERCISE=<program_name>.c EXT_CFLAGS="-D<dataset>_DATASET -DPOLYBENCH_TIME -g -Wall" clean all run
+make EXERCISE=<program>.cu EXT_CFLAGS="-D<dataset>_DATASET -DVERIFY -DPOLYBENCH_TIME" clean run
 ```
+
+To profile the result add the `profile` tag at the end of the make command.
