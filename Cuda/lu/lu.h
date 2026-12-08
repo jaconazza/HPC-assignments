@@ -2,7 +2,7 @@
 #define LU_H
 
 /* Default to STANDARD_DATASET. */
-#if !defined(MINI_DATASET) && !defined(SMALL_DATASET) &&                       \
+#if !defined(MINI_DATASET) && !defined(SMALL_DATASET) && \
     !defined(LARGE_DATASET) && !defined(EXTRALARGE_DATASET)
 #define STANDARD_DATASET
 #endif
@@ -27,14 +27,18 @@
 
 #ifdef LARGE_DATASET
 #define N 2000
-#define BLOCK 80
+#define BLOCK 64
 #endif
 
 #ifdef EXTRALARGE_DATASET
 #define N 4000
-#define BLOCK 80
+#define BLOCK 64
 #endif
 #endif /* !N */
+
+#ifndef BLOCK
+#define BLOCK 64
+#endif
 
 #define _PB_N POLYBENCH_LOOP_BOUND(N, n)
 
