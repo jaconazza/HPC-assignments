@@ -5,18 +5,47 @@ This GitHub repo contains the assignments of **Team 6** for the **HPC course at 
 ## Repository structure
 
 ```text
+├── Cuda
+│   ├── implementation-Pin-Pag-UVM
+│   │   ├── Makefile
+│   │   ├── Makefile.dep
+│   │   ├── README.md
+│   │   ├── lu.c
+│   │   ├── lu.h
+│   │   ├── lu_cuda_paged.cu
+│   │   ├── lu_cuda_paged_check.cu
+│   │   ├── lu_cuda_pinned.cu
+│   │   ├── lu_cuda_pinned_check.cu
+│   │   ├── lu_cuda_uvm.cu
+│   │   └── lu_cuda_uvm_check.cu
+│   ├── lu
+│   │   ├── Makefile
+│   │   ├── README.md
+│   │   ├── benchmarks
+│   │   │   └── cuda_bench.sh
+│   │   ├── docs
+│   │   ├── lu.h
+│   │   ├── lu_classic.cu
+│   │   ├── lu_optimized.cu
+│   │   ├── lu_shared.cu
+│   │   ├── lu_transpose.cu
+│   │   ├── presentation
+│   │   └── results/
+│   └── utilities/
 ├── OpenMP
 │   ├── dataset_specs.md
 │   ├── linear-algebra
 │   │   └── solvers
 │   │       └── lu
 │   │           ├── Makefile
+│   │           ├── Makefile.dep
 │   │           ├── README.md
 │   │           ├── benchmarks
 │   │           │   ├── lu_v2_steps.c
 │   │           │   ├── perf_valgrind.sh
 │   │           │   └── tiled_benchmark.sh
 │   │           ├── docs
+│   │           │   ├── Plots/
 │   │           │   ├── direct_optimization_analysis.md
 │   │           │   └── tiled_version_analysis.md
 │   │           ├── lu.c
@@ -24,28 +53,9 @@ This GitHub repo contains the assignments of **Team 6** for the **HPC course at 
 │   │           ├── lu_optimized.c
 │   │           ├── lu_v3.c
 │   │           ├── lu_v4.c
-│   │           ├── plots_final_analysis
-│   │           │   ├── confronto_speedup_lu.svg
-│   │           │   └── confronto_tempi_kernel_lu.svg
-│   │           ├── presentation
-│   │           │   ├── HPC OpenMP Lu Team 6.pdf
-│   │           │   └── HPC OpenMP Lu Team 6.pptx
-│   │           └── results
-│   │               ├── lu_kernel_results.csv
-│   │               ├── lu_results.csv
-│   │               └── lu_tile_results.csv
-│   └── utilities
-│       ├── benchmark_list
-│       ├── c.mk
-│       ├── c2.mk
-│       ├── common.mk
-│       ├── create_cpped_version.sh
-│       ├── papi_counters.list
-│       ├── polybench.c
-│       ├── polybench.h
-│       ├── template-for-new-benchmark.c
-│       ├── template-for-new-benchmark.h
-│       └── time_benchmark.sh
+│   │           ├── presentation/
+│   │           └── results/
+│   └── utilities/
 ├── README.md
 └── common
     ├── c.mk
