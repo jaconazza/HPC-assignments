@@ -24,6 +24,7 @@ This GitHub repo contains the assignments of **Team 6** for the **HPC course at 
 │   │   ├── benchmarks
 │   │   │   └── cuda_bench.sh
 │   │   ├── docs
+│   │   │   └── double_tiling.md
 │   │   ├── lu.h
 │   │   ├── lu_classic.cu
 │   │   ├── lu_optimized.cu
